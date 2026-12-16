@@ -170,6 +170,7 @@ Buttons available:
 | Custom UI | Navigates to the Custom UI screen |
 | Webview Integration | Navigates to the Webview Integration screen |
 | GPP Testing | Navigates to the GPP Testing screen |
+| Consent Updated Event | Navigates to the Consent Updated screen |
 
 ### Custom UI Screen
 
@@ -203,6 +204,17 @@ Exercises the Global Privacy Platform (GPP) API:
 | Listen to section changes | `Usercentrics.onGppSectionChange(callback)` |
 
 Section-change events are displayed in real time on screen.
+
+### Consent Updated Screen
+
+Shows the `Usercentrics.onConsentUpdated(callback)` event. The callback receives the list of consents, in the same shape as `getConsents()`, after every change of the consent of the user:
+
+| Action | What happens |
+|--------|--------------|
+| Show First Layer | The answer of the user in the banner fires the event |
+| Save Decisions (flip the first service) | `Usercentrics.saveDecisions(...)` on the first service that is not essential fires the event |
+
+The screen shows how many events arrived and the last one: the number of consents and the `templateId: status` of each.
 
 ---
 

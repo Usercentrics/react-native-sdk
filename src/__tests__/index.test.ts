@@ -1,4 +1,4 @@
-import {NativeModules} from 'react-native';
+import {DeviceEventEmitter, NativeModules} from 'react-native';
 import {
     BannerInitCustomization,
     BannerSettings,
@@ -917,5 +917,121 @@ describe('Test Usercentrics Module', () => {
             "DECLINED", "NOT_SHARED", "VERIFICATION_REQUIRED", "UNSUPPORTED", "NOT_AVAILABLE",
             "INVALID_REQUEST", "TRANSIENT_ERROR", "TIMEOUT", "ERROR"
         ]);
+    })
+
+    test('testOnConsentUpdatedListensToTheEventOfTheNativeModule', () => {
+        RNUsercentricsModule.addListener.mockClear();
+
+        const subscription = Usercentrics.onConsentUpdated(jest.fn());
+
+        expect(RNUsercentricsModule.addListener).toHaveBeenCalledTimes(1);
+        expect(RNUsercentricsModule.addListener).toHaveBeenCalledWith("onConsentUpdated");
+        subscription.remove();
+    })
+
+    test('testOnConsentUpdatedCallsTheCallbackWithTheConsents', () => {
+        const callback = jest.fn();
+        const subscription = Usercentrics.onConsentUpdated(callback);
+
+        DeviceEventEmitter.emit("onConsentUpdated", [usercentricsServiceConsent]);
+
+        expect(callback).toHaveBeenCalledTimes(1);
+        expect(callback).toHaveBeenCalledWith([usercentricsServiceConsent]);
+        subscription.remove();
+    })
+
+    test('testOnConsentUpdatedCallsTheCallbackForEveryUpdate', () => {
+        const callback = jest.fn();
+        const subscription = Usercentrics.onConsentUpdated(callback);
+        const updated = {...usercentricsServiceConsent, status: true};
+
+        DeviceEventEmitter.emit("onConsentUpdated", [usercentricsServiceConsent]);
+        DeviceEventEmitter.emit("onConsentUpdated", [updated]);
+        DeviceEventEmitter.emit("onConsentUpdated", []);
+
+        expect(callback.mock.calls).toEqual([[[usercentricsServiceConsent]], [[updated]], [[]]]);
+        subscription.remove();
+    })
+
+    test('testOnConsentUpdatedCallsEveryListener', () => {
+        const first = jest.fn();
+        const second = jest.fn();
+        const firstSubscription = Usercentrics.onConsentUpdated(first);
+        const secondSubscription = Usercentrics.onConsentUpdated(second);
+
+        DeviceEventEmitter.emit("onConsentUpdated", [usercentricsServiceConsent]);
+
+        expect(first).toHaveBeenCalledTimes(1);
+        expect(second).toHaveBeenCalledTimes(1);
+        firstSubscription.remove();
+        secondSubscription.remove();
+    })
+
+    test('testOnConsentUpdatedIgnoresTheOtherEvents', () => {
+        const callback = jest.fn();
+        const subscription = Usercentrics.onConsentUpdated(callback);
+
+        DeviceEventEmitter.emit("onGppSectionChange", {data: "abc"});
+        DeviceEventEmitter.emit("onLoginClicked", "https://example.com");
+        DeviceEventEmitter.emit("onSubscribeClicked", null);
+
+        expect(callback).not.toHaveBeenCalled();
+        subscription.remove();
+    })
+
+    test('testOnConsentUpdatedDoesNotDisturbTheOtherEvents', () => {
+        const consentCallback = jest.fn();
+        const gppCallback = jest.fn();
+        const consentSubscription = Usercentrics.onConsentUpdated(consentCallback);
+        const gppSubscription = Usercentrics.onGppSectionChange(gppCallback);
+
+        DeviceEventEmitter.emit("onGppSectionChange", {data: "abc"});
+
+        expect(gppCallback).toHaveBeenCalledWith({data: "abc"});
+        expect(consentCallback).not.toHaveBeenCalled();
+        consentSubscription.remove();
+        gppSubscription.remove();
+    })
+
+    test('testOnConsentUpdatedRemoveStopsTheCallbackAndTellsTheNativeModule', () => {
+        RNUsercentricsModule.removeListeners.mockClear();
+        const callback = jest.fn();
+        const subscription = Usercentrics.onConsentUpdated(callback);
+
+        subscription.remove();
+        DeviceEventEmitter.emit("onConsentUpdated", [usercentricsServiceConsent]);
+
+        expect(callback).not.toHaveBeenCalled();
+        expect(RNUsercentricsModule.removeListeners).toHaveBeenCalledTimes(1);
+        expect(RNUsercentricsModule.removeListeners).toHaveBeenCalledWith(1);
+    })
+
+    test('testOnConsentUpdatedRemoveOfOneListenerKeepsTheOthers', () => {
+        const removed = jest.fn();
+        const kept = jest.fn();
+        const removedSubscription = Usercentrics.onConsentUpdated(removed);
+        const keptSubscription = Usercentrics.onConsentUpdated(kept);
+
+        removedSubscription.remove();
+        DeviceEventEmitter.emit("onConsentUpdated", [usercentricsServiceConsent]);
+
+        expect(removed).not.toHaveBeenCalled();
+        expect(kept).toHaveBeenCalledTimes(1);
+        keptSubscription.remove();
+    })
+
+    test('testOnConsentUpdatedReceivesTheShapeOfGetConsents', async () => {
+        // The native modules send the event with the list that getConsents resolves
+        RNUsercentricsModule.getConsents.mockImplementationOnce(
+            (): Promise<any> => Promise.resolve([usercentricsServiceConsent])
+        )
+        const callback = jest.fn();
+        const subscription = Usercentrics.onConsentUpdated(callback);
+
+        const consents = await Usercentrics.getConsents();
+        DeviceEventEmitter.emit("onConsentUpdated", consents);
+
+        expect(callback).toHaveBeenCalledWith(consents);
+        subscription.remove();
     })
 })

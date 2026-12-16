@@ -22,6 +22,7 @@ class RNUsercentricsModule: RCTEventEmitter {
     var usercentricsManager: UsercentricsManager = UsercentricsManagerImplementation()
     var queue: DispatchQueueManager = DispatchQueue.main
     private var gppSectionChangeSubscription: UsercentricsDisposableEvent<GppSectionChangePayload>?
+    private var consentUpdatedSubscription: UsercentricsDisposableEvent<UpdatedConsentPayload>?
 
     @objc override static func moduleName() -> String! {
         return "RNUsercentricsModule"
@@ -32,19 +33,29 @@ class RNUsercentricsModule: RCTEventEmitter {
     }
 
     override func supportedEvents() -> [String]! {
-        return [Self.onGppSectionChangeEvent, Self.onLoginClickedEvent, Self.onSubscribeClickedEvent]
+        return [Self.onGppSectionChangeEvent, Self.onConsentUpdatedEvent, Self.onLoginClickedEvent, Self.onSubscribeClickedEvent]
     }
 
     override func startObserving() {
-        guard gppSectionChangeSubscription == nil else { return }
-        gppSectionChangeSubscription = usercentricsManager.onGppSectionChange { [weak self] payload in
-            self?.sendEvent(withName: Self.onGppSectionChangeEvent, body: payload.toDictionary())
+        if gppSectionChangeSubscription == nil {
+            gppSectionChangeSubscription = usercentricsManager.onGppSectionChange { [weak self] payload in
+                self?.sendEvent(withName: Self.onGppSectionChangeEvent, body: payload.toDictionary())
+            }
+        }
+
+        if consentUpdatedSubscription == nil {
+            // The consents are serialized as getConsents does it
+            consentUpdatedSubscription = usercentricsManager.onConsentUpdated { [weak self] payload in
+                self?.sendEvent(withName: Self.onConsentUpdatedEvent, body: payload.consents.toListOfDictionary())
+            }
         }
     }
 
     override func stopObserving() {
         gppSectionChangeSubscription?.dispose()
         gppSectionChangeSubscription = nil
+        consentUpdatedSubscription?.dispose()
+        consentUpdatedSubscription = nil
     }
     
     @objc func configure(_ dict: NSDictionary) -> Void {
@@ -315,6 +326,7 @@ class RNUsercentricsModule: RCTEventEmitter {
     }
 
     private static let onGppSectionChangeEvent = "onGppSectionChange"
+    private static let onConsentUpdatedEvent = "onConsentUpdated"
     private static let onLoginClickedEvent = "onLoginClicked"
     private static let onSubscribeClickedEvent = "onSubscribeClicked"
     private static let setAgeSignalErrorCode = "usercentrics_reactNative_setAgeSignal_error"

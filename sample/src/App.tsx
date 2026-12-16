@@ -2,7 +2,7 @@ import { NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import * as React from 'react';
 import { Usercentrics, UsercentricsLoggerLevel } from '@usercentrics/react-native-sdk';
-import { CustomScreen, GppTestingScreen, HomeScreen, WebviewIntegrationScreen } from './screens';
+import { ConsentUpdatedScreen, CustomScreen, GppTestingScreen, HomeScreen, WebviewIntegrationScreen } from './screens';
 
 // Set to true when testing consent mediation. Keep false for normal builds.
 const MEDIATION_TEST_ENABLED = false;
@@ -26,6 +26,7 @@ const App = () => {
                 <Stack.Screen name="CustomUI" component={CustomScreen} />
                 <Stack.Screen name="WebviewIntegration" component={WebviewIntegrationScreen} />
                 <Stack.Screen name="GPPTesting" component={GppTestingScreen} />
+                <Stack.Screen name="ConsentUpdated" component={ConsentUpdatedScreen} />
             </Stack.Navigator>
         </NavigationContainer>
     );
