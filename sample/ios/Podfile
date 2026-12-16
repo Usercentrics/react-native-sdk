@@ -19,7 +19,9 @@ ENV['RCT_NEW_ARCH_ENABLED'] = $RCT_NEW_ARCH_ENABLED ? '1' : '0'
 
 platform :ios, '15.1'
 
-use_frameworks! :linkage => :static
+# The Usercentrics Swift packages (spm_dependency) need dynamic frameworks: with :linkage => :static the
+# link fails on Xcode 16 with duplicate UsercentricsUI symbols, see "iOS installation" in the README.
+use_frameworks! :linkage => :dynamic
 
 target 'sample' do
   config = use_native_modules!

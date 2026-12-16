@@ -72,8 +72,8 @@ From **2.37.0** the native iOS SDK reaches your app through **Swift Package Mana
 | `UsercentricsUI` | `https://bitbucket.org/usercentricscode/usercentrics-spm-ui` |
 
 1. **Use React Native 0.75 or newer.** With an older React Native, `pod install` stops with an error that says so: upgrade React Native, or stay on `@usercentrics/react-native-sdk` 2.36.0 or older.
-2. **Clean your Podfile.** Remove any `pod 'Usercentrics'` or `pod 'UsercentricsUI'` line and any CocoaPods source line added for the native SDK. No other Podfile change is needed: `pod install` adds the packages, and the first build downloads them from Bitbucket.
-3. **Embed the frameworks in your app.** The frameworks of both packages are dynamic. `spm_dependency` links them to the bridge pod but nothing embeds them in the app, so an app without the step below builds and then crashes at launch with `dyld: Library not loaded: @rpath/Usercentrics.framework/Usercentrics` (with `use_frameworks! :linkage => :dynamic` it crashes in the same way). Add a **Run Script** build phase to your app target, after `[CP] Embed Pods Frameworks`:
+2. **Use dynamic frameworks and clean your Podfile.** Set `use_frameworks! :linkage => :dynamic` (or build with `USE_FRAMEWORKS=dynamic`) and remove any `pod 'Usercentrics'` or `pod 'UsercentricsUI'` line and any CocoaPods source line added for the native SDK. `pod install` adds the packages, and the first build downloads them from Bitbucket. Static frameworks (`use_frameworks! :linkage => :static`) are not supported, see "Static linking is not supported" below.
+3. **Embed the frameworks in your app.** The frameworks of both packages are dynamic. `spm_dependency` links them to the bridge pod but nothing embeds them in the app, so an app without the step below builds and then crashes at launch with `dyld: Library not loaded: @rpath/Usercentrics.framework/Usercentrics`. Add a **Run Script** build phase to your app target, after `[CP] Embed Pods Frameworks`:
 
    ```sh
    set -e
@@ -94,15 +94,15 @@ From **2.37.0** the native iOS SDK reaches your app through **Swift Package Mana
 
    This is the phase `Embed Usercentrics Swift package frameworks` of the `sample/` app. Do not add the two packages to your app target in Xcode as well: with statically linked pods the app then fails to link with `duplicate symbol ... UsercentricsUI_UsercentricsUI_SWIFTPM_MODULE_BUNDLE`.
 
-**Static linking warning.** With `use_frameworks! :linkage => :static` (the setting of the sample) `pod install` prints this message of React Native:
+**Static linking is not supported.** With `use_frameworks! :linkage => :static` `pod install` prints this message of React Native:
 
 ```
 [SPM] WARNING!!! Pod react-native-usercentrics is using swift package(s) Usercentrics, UsercentricsUI with static linking, this might cause linker errors. Consider using USE_FRAMEWORKS=dynamic, see https://github.com/facebook/react-native/pull/44627#issuecomment-2123119711 for more information
 ```
 
-In the sample it caused no linker error: the app builds, the unit tests pass and, with the embed phase above, the app starts. With `use_frameworks! :linkage => :dynamic` the message is gone and the app builds; without the embed phase it crashes at launch, and with the phase it starts (Debug build on the simulator).
+The warning is right. On Xcode 16.4 (the CI of this repository, GitHub Actions) the sample fails to link with `ld: 3 duplicate symbols` (`UsercentricsUI_UsercentricsUI_SWIFTPM_MODULE_BUNDLE` and the Objective-C class and metaclass `UsercentricsUI_UsercentricsUI_SWIFTPM_MODULE_BUNDLER_FINDER`): the object of the `UsercentricsUI` package target is linked twice into the static archive of the bridge pod. Declaring only the `UsercentricsUI` product does not avoid it. The same sample links on Xcode 26.2, so the failure depends on the Xcode version. Use dynamic frameworks.
 
-**What was verified, and what was not.** Verified on the `sample/` app: React Native 0.81.4 with the New Architecture on, `use_frameworks! :linkage => :static`, Xcode 26.2, CocoaPods 1.16.2, iOS Simulator (iOS 26.3), Debug configuration. Not verified: the default linkage (no `use_frameworks!`), the legacy architecture, React Native 0.75 to 0.80, Release and device builds (the code signing part of the script), and Expo (the Run Script phase is a change of the Xcode project, which `expo prebuild` regenerates).
+**What was verified, and what was not.** Verified on the `sample/` app with `use_frameworks! :linkage => :dynamic`, React Native 0.81.4 and the New Architecture on, Debug configuration: on GitHub Actions (Xcode 16.4, iOS Simulator) `test-rn`, `test-android` and `test-ios` pass (`sampleTests`: 122 tests, 0 failures); on Xcode 26.2 (CocoaPods 1.16.2, iOS 26.3 simulator) the app builds with and without the embed phase, crashes at launch without it, and starts with it. Not verified: the default linkage without `use_frameworks!` (the sample cannot test it: its `FirebaseAnalytics` pod needs frameworks and `pod install` stops with "Swift pods cannot yet be integrated as static libraries"), the legacy architecture, React Native 0.75 to 0.80, Release and device builds (the code signing part of the script), and Expo (the Run Script phase is a change of the Xcode project, which `expo prebuild` regenerates).
 
 ## Sample app
 
