@@ -18,7 +18,28 @@ Pod::Spec.new do |s|
 
   s.dependency 'React-Core'
   s.dependency 'React-NativeModulesApple'
-  s.dependency 'UsercentricsUI', "#{package['iosPackageVersion']}"
+
+  # The native iOS SDK comes from Swift Package Manager, not from CocoaPods: the CocoaPods trunk is read-only
+  # since 2026-12-02, so Usercentrics and UsercentricsUI 2.37.0 and later are not published there as pods.
+  # spm_dependency is the React Native helper that adds Swift packages to a pod (React Native 0.75 or newer).
+  unless defined?(spm_dependency)
+    raise "react-native-usercentrics #{package['version']} installs the native iOS SDK with Swift Package Manager, " \
+          "which needs the spm_dependency helper of React Native 0.75 or newer. Upgrade React Native to 0.75 or " \
+          "newer, or stay on @usercentrics/react-native-sdk 2.36.0 or older. The native iOS SDK is not available " \
+          "through CocoaPods any more"
+  end
+
+  # Exact version: the SDK and UI packages are released together and the bridge is tested with this pair only.
+  spm_dependency(s,
+    url: 'https://bitbucket.org/usercentricscode/usercentrics-spm-sdk',
+    requirement: { kind: 'exactVersion', version: "#{package['iosPackageVersion']}" },
+    products: ['Usercentrics']
+  )
+  spm_dependency(s,
+    url: 'https://bitbucket.org/usercentricscode/usercentrics-spm-ui',
+    requirement: { kind: 'exactVersion', version: "#{package['iosPackageVersion']}" },
+    products: ['UsercentricsUI']
+  )
 
   # Required for TurboModules RN 0.78+: injects codegen dependencies (ReactCodegen, etc.)
   if defined?(install_modules_dependencies)

@@ -91,7 +91,15 @@ jobs:
         run: |
           pod deintegrate
           pod cache clean --all
-          bundle exec pod install --repo-update
+          bundle exec pod install
+
+      # The native iOS SDK is not a pod: the Usercentrics and UsercentricsUI Swift packages of
+      # iosPackageVersion come from Bitbucket (usercentrics-spm-sdk, usercentrics-spm-ui).
+      # Resolving them here makes a missing tag or xcframework zip fail with a short log.
+      - name: Resolve Swift packages (native iOS SDK)
+        working-directory: ./sample/ios
+        run: |
+          xcodebuild -resolvePackageDependencies -workspace sample.xcworkspace -scheme sample
 
       - name: Clean Xcode Build Artifacts
         run: |

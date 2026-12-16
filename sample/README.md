@@ -119,6 +119,8 @@ npx pod-install
 
 > Re-run `npx pod-install` any time you change `ios/Podfile` or pull changes that modify native dependencies.
 
+> **Native iOS SDK:** it is not a pod. The bridge podspec adds the Swift packages `usercentrics-spm-sdk` and `usercentrics-spm-ui` (exact version of the bridge) with React Native's `spm_dependency` helper, so `pod install` prints a `[SPM] WARNING!!! ... with static linking` message (expected, the sample uses `use_frameworks! :linkage => :static`) and the first build downloads the packages from Bitbucket. The frameworks of the packages are dynamic and nothing but the app target embeds them: the Run Script phase `Embed Usercentrics Swift package frameworks` of the `sample` target does it (see "iOS installation" in the repository README). Without it the app crashes at launch with `Library not loaded: @rpath/Usercentrics.framework/Usercentrics`.
+
 Then run the app:
 
 ```sh
