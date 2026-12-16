@@ -151,6 +151,7 @@
 				13B07F8E1A680F5B00A75B9A /* Resources */,
 				00DD1BFF1BD5951E006B06BC /* Bundle React Native code and images */,
 				32E1305B79431D1488920029 /* [CP] Embed Pods Frameworks */,
+				19D99BA24B1BC315A786B94D /* Embed Usercentrics Swift package frameworks */,
 				8D74DBA245D4E109FCEDC847 /* [CP] Copy Pods Resources */,
 			);
 			buildRules = (
@@ -279,6 +280,25 @@
 			shellPath = /bin/sh;
 			shellScript = "diff \"${PODS_PODFILE_DIR_PATH}/Podfile.lock\" \"${PODS_ROOT}/Manifest.lock\" > /dev/null\nif [ $? != 0 ] ; then\n    # print error to STDERR\n    echo \"error: The sandbox is not in sync with the Podfile.lock. Run 'pod install' or update your CocoaPods installation.\" >&2\n    exit 1\nfi\n# This output is used by Xcode 'outputs' to avoid re-running this script phase.\necho \"SUCCESS\" > \"${SCRIPT_OUTPUT_FILE_0}\"\n";
 			showEnvVarsInLog = 0;
+		};
+		19D99BA24B1BC315A786B94D /* Embed Usercentrics Swift package frameworks */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+			);
+			name = "Embed Usercentrics Swift package frameworks";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "# The frameworks of the Usercentrics Swift packages are dynamic. The react-native-usercentrics pod links them (spm_dependency in\n# its podspec) but nothing embeds them in the app, which then crashes at launch with\n# \"Library not loaded: @rpath/Usercentrics.framework/Usercentrics\". Xcode puts them in BUILT_PRODUCTS_DIR.\nset -e\nFRAMEWORKS_DIR=\"${TARGET_BUILD_DIR}/${FRAMEWORKS_FOLDER_PATH}\"\nmkdir -p \"${FRAMEWORKS_DIR}\"\nfor NAME in Usercentrics UsercentricsUI; do\n  SOURCE=\"${BUILT_PRODUCTS_DIR}/${NAME}.framework\"\n  if [ ! -d \"${SOURCE}\" ]; then\n    echo \"error: ${SOURCE} does not exist: the Swift package ${NAME} was not built\"\n    exit 1\n  fi\n  rsync --archive --delete --filter \"- Headers\" --filter \"- PrivateHeaders\" --filter \"- Modules\" \"${SOURCE}\" \"${FRAMEWORKS_DIR}/\"\n  if [ \"${CODE_SIGNING_ALLOWED}\" != \"NO\" ] && [ -n \"${EXPANDED_CODE_SIGN_IDENTITY}\" ]; then\n    /usr/bin/codesign --force --sign \"${EXPANDED_CODE_SIGN_IDENTITY}\" ${OTHER_CODE_SIGN_FLAGS:-} --preserve-metadata=identifier,entitlements \"${FRAMEWORKS_DIR}/${NAME}.framework\"\n  fi\ndone\n";
 		};
 		32E1305B79431D1488920029 /* [CP] Embed Pods Frameworks */ = {
 			isa = PBXShellScriptBuildPhase;
