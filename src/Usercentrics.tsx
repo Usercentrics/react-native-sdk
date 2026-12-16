@@ -181,6 +181,13 @@ export const Usercentrics = {
         return eventEmitter.addListener("onGppSectionChange", callback);
     },
 
+    // Fires after the consent of the user changed: after an answer in the banner (accept all, deny all, save) and after
+    // a change made with the API (acceptAll, denyAll, saveDecisions, ...). The callback receives the consents, in the
+    // same shape as getConsents. Call remove() on the returned subscription to stop listening.
+    onConsentUpdated: (callback: (consents: Array<UsercentricsServiceConsent>) => void): EmitterSubscription => {
+        return eventEmitter.addListener("onConsentUpdated", callback);
+    },
+
     // Fires when the user taps the Consent-or-Pay 1st-layer subscriber-login link. The banner is not
     // dismissed automatically — call notifyLoginSuccess once the host app confirms login, then dismiss
     // the banner yourself.

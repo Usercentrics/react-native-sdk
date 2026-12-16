@@ -5,6 +5,7 @@ import com.usercentrics.sdk.UsercentricsDisposableEvent
 import com.usercentrics.sdk.UsercentricsEvent
 import com.usercentrics.reactnative.api.UsercentricsProxy
 import com.usercentrics.reactnative.extensions.*
+import com.usercentrics.sdk.UpdatedConsentPayload
 import com.usercentrics.sdk.UsercentricsAnalyticsEventType
 import com.usercentrics.sdk.models.settings.UsercentricsConsentType
 import com.usercentrics.sdk.services.ageverification.ExperimentalAgeSignalsApi
@@ -17,7 +18,12 @@ internal class RNUsercentricsModule(
     private val reactContextProvider: ReactContextProvider,
 ) : RNUsercentricsModuleSpec(reactContext) {
     private var gppSectionChangeSubscription: UsercentricsDisposableEvent<GppSectionChangePayload>? = null
-    private var gppSectionChangeListenersCount = 0
+    private var consentUpdatedSubscription: UsercentricsDisposableEvent<UpdatedConsentPayload>? = null
+
+    // React Native tells addListener the event name, but removeListeners only how many listeners were removed. So the
+    // listeners of all the events of this module are counted together (as RCTEventEmitter does on iOS) and the SDK
+    // subscriptions stay until the last listener is removed.
+    private var listenersCount = 0
 
     override fun getName() = NAME
 
@@ -308,30 +314,43 @@ internal class RNUsercentricsModule(
 
     @ReactMethod
     override fun addListener(eventName: String) {
-        if (eventName != ON_GPP_SECTION_CHANGE_EVENT) return
+        listenersCount++
 
-        gppSectionChangeListenersCount++
-        if (gppSectionChangeSubscription != null) return
+        when (eventName) {
+            ON_GPP_SECTION_CHANGE_EVENT -> if (gppSectionChangeSubscription == null) {
+                gppSectionChangeSubscription = UsercentricsEvent.onGppSectionChange { payload ->
+                    emitEvent(ON_GPP_SECTION_CHANGE_EVENT, payload.serializeGppPayload())
+                }
+            }
 
-        gppSectionChangeSubscription = UsercentricsEvent.onGppSectionChange { payload ->
-            emitEvent(ON_GPP_SECTION_CHANGE_EVENT, payload.serializeGppPayload())
+            ON_CONSENT_UPDATED_EVENT -> if (consentUpdatedSubscription == null) {
+                // The consents are serialized as getConsents does it
+                consentUpdatedSubscription = UsercentricsEvent.onConsentUpdated { payload ->
+                    emitEvent(ON_CONSENT_UPDATED_EVENT, payload.consents.toWritableArray())
+                }
+            }
         }
     }
 
     @ReactMethod
     override fun removeListeners(count: Double) {
-        gppSectionChangeListenersCount = (gppSectionChangeListenersCount - count.toInt()).coerceAtLeast(0)
-        if (gppSectionChangeListenersCount == 0) {
-            gppSectionChangeSubscription?.dispose()
-            gppSectionChangeSubscription = null
+        listenersCount = (listenersCount - count.toInt()).coerceAtLeast(0)
+        if (listenersCount == 0) {
+            disposeSubscriptions()
         }
     }
 
     override fun invalidate() {
+        disposeSubscriptions()
+        listenersCount = 0
+        super.invalidate()
+    }
+
+    private fun disposeSubscriptions() {
         gppSectionChangeSubscription?.dispose()
         gppSectionChangeSubscription = null
-        gppSectionChangeListenersCount = 0
-        super.invalidate()
+        consentUpdatedSubscription?.dispose()
+        consentUpdatedSubscription = null
     }
 
     private fun emitEvent(eventName: String, payload: Any?) {
@@ -372,6 +391,7 @@ internal class RNUsercentricsModule(
     companion object {
         const val NAME = "RNUsercentricsModule"
         const val ON_GPP_SECTION_CHANGE_EVENT = "onGppSectionChange"
+        const val ON_CONSENT_UPDATED_EVENT = "onConsentUpdated"
         const val ON_LOGIN_CLICKED_EVENT = "onLoginClicked"
         const val ON_SUBSCRIBE_CLICKED_EVENT = "onSubscribeClicked"
         const val AGE_SIGNAL_ERROR_CODE = "usercentrics_reactNative_setAgeSignal_error"
