@@ -4,20 +4,32 @@ Guidance for Claude Code when working in this repo. This file is read automatica
 
 ## Repo purpose
 
-`@usercentrics/react-native-sdk` — React Native bridge/wrapper around the native Usercentrics iOS (`UsercentricsUI`/`Usercentrics` CocoaPods) and Android (`com.usercentrics.sdk:usercentrics-ui`) SDKs. The `sample/` directory is a full RN sample app used to build and test the native bridges (Xcode workspace under `sample/ios`, Gradle project under `sample/android`).
+`@usercentrics/react-native-sdk` — React Native bridge/wrapper around the native Usercentrics iOS (Swift packages `Usercentrics` and `UsercentricsUI`) and Android (`com.usercentrics.sdk:usercentrics-ui`) SDKs. The `sample/` directory is a full RN sample app used to build and test the native bridges (Xcode workspace under `sample/ios`, Gradle project under `sample/android`).
+
+The native iOS SDK reaches apps only through **Swift Package Manager**, not CocoaPods (CocoaPods trunk has been read-only since 2026-12-02, so there is no Usercentrics pod for 2.37.0 or newer). `react-native-usercentrics.podspec` declares the two packages with React Native's `spm_dependency` helper (React Native 0.75 or newer), pinned to the exact `iosPackageVersion` of `package.json`: product `Usercentrics` from `https://bitbucket.org/usercentricscode/usercentrics-spm-sdk` and product `UsercentricsUI` from `https://bitbucket.org/usercentricscode/usercentrics-spm-ui`. Don't add CocoaPods source lines or a `s.dependency` on the native iOS SDK back.
+
+The frameworks of those packages are dynamic and `spm_dependency` only links them to the pod, it does not embed them in the app. The `sample` app target therefore has the Run Script phase `Embed Usercentrics Swift package frameworks` (it copies `Usercentrics.framework` and `UsercentricsUI.framework` from `BUILT_PRODUCTS_DIR` into the app), and the README tells apps to add the same phase. Do not replace it with the packages added to the app target in Xcode: with static pods that fails to link (`duplicate symbol ... UsercentricsUI_UsercentricsUI_SWIFTPM_MODULE_BUNDLE`).
 
 ## Release process ("faz a release X.Y.Z")
 
-When asked to prepare/cut a release, treat it as a pure **version bump** — the underlying native SDK versions (iOS `Usercentrics`/`UsercentricsUI`, Android `usercentrics-ui`) must already be published on CocoaPods trunk / Maven before you start, and the CHANGELOG entry for the new version is normally written by the user beforehand. Verify both before touching anything (see checklist).
+When asked to prepare/cut a release, treat it as a pure **version bump** — the underlying native SDK versions (iOS `Usercentrics`/`UsercentricsUI` Swift packages, Android `usercentrics-ui`) must already be published (SwiftPM tags / Maven Central) before you start, and the CHANGELOG entry for the new version is normally written by the user beforehand. Verify both before touching anything (see checklist).
 
 ### 1. Pre-flight checklist
 
 - [ ] Confirm CHANGELOG.md already has a `### X.Y.Z – <Month> <Day>, <Year>` section at the top (see format below). If missing, ask — don't invent changelog content.
 - [ ] Confirm you're on a dedicated branch (e.g. `bump/X.Y.Z`), never commit version bumps directly to `master`.
 - [ ] Confirm the target native SDK version is actually resolvable:
-  - iOS: `bundle exec pod repo update` inside `sample/ios`, then check `~/.cocoapods/repos/cocoapods/Specs/e/f/5/UsercentricsUI/X.Y.Z/` exists (or search CocoaPods trunk).
-  - Android: the version must exist on Maven Central / the configured repo for `com.usercentrics.sdk:usercentrics-ui`.
-  - If the native version isn't published yet, stop and say so — bumping to an unpublished version will make `pod install` and Gradle sync fail in CI.
+  - iOS: the tag `X.Y.Z` must exist on **both** Swift package repos (each command must print one `refs/tags/X.Y.Z` line):
+    ```bash
+    git ls-remote --tags https://bitbucket.org/usercentricscode/usercentrics-spm-ui.git X.Y.Z
+    git ls-remote --tags https://bitbucket.org/usercentricscode/usercentrics-spm-sdk.git X.Y.Z
+    ```
+    The CocoaPods trunk is not checked any more: it is read-only and has no Usercentrics pod from 2.37.0 on.
+  - Android: the version must exist on Maven Central for `com.usercentrics.sdk:usercentrics-ui` (`200` means it does):
+    ```bash
+    curl -sI -o /dev/null -w "%{http_code}\n" https://repo1.maven.org/maven2/com/usercentrics/sdk/usercentrics-ui/X.Y.Z/usercentrics-ui-X.Y.Z.pom
+    ```
+  - If the native version isn't published yet, stop and say so — bumping to an unpublished version will make the Swift package resolution (`pod install` + `xcodebuild`) and Gradle sync fail in CI.
 
 ### 2. Files that encode the version number (bump ALL of them, in this order)
 
@@ -26,7 +38,7 @@ When asked to prepare/cut a release, treat it as a pure **version bump** — the
 | `package.json` | `"version"` **and** `"iosPackageVersion"` (both, they can diverge conceptually but are bumped together) |
 | `android/build.gradle.kts` | `val usercentricsVersion = "X.Y.Z"` (line 1) |
 | `package-lock.json` | regenerated automatically by `npm install` — don't hand-edit |
-| `sample/ios/Podfile.lock` | regenerated by CocoaPods — don't hand-edit (see step 4) |
+| `sample/ios/Podfile.lock` | regenerated by `pod install` — don't hand-edit (see step 4) |
 
 CHANGELOG.md format (top of file, newest first):
 ```
@@ -53,12 +65,12 @@ Plain string edits — no tooling needed:
 ```bash
 npm install          # refreshes package-lock.json "version" fields; also runs `yarn compile` via prepare
 cd sample/ios
-bundle exec pod repo update            # fetch latest trunk specs (required if the native version was just published)
-bundle exec pod update UsercentricsUI  # bumps UsercentricsUI + Usercentrics + react-native-usercentrics in Podfile.lock
+bundle exec pod install   # regenerates sample/ios/Podfile.lock (react-native-usercentrics version + checksum)
 ```
 Notes:
-- `pod update UsercentricsUI` (not plain `pod install`) is required because the Podfile.lock has the *old* version pinned as a hard constraint — a plain `pod install` will refuse to move it and tell you to run `pod update <pod>`.
-- The resulting `Podfile.lock` diff will include **a lot of unrelated `SPEC CHECKSUMS` churn** for `React-*` pods even though their versions don't change. This is expected and fine to commit as-is: CI's iOS job always runs `pod deintegrate && pod cache clean --all && bundle exec pod install --repo-update` from scratch (see `.github/workflows/ci.yml`), so whatever you commit here gets regenerated by CI anyway — it is not validated byte-for-byte. Sanity-check it's deterministic by running `pod install` a second time and confirming no further diff.
+- A plain `pod install` is enough: the native iOS SDK is not a pod any more (it is two Swift packages declared in the podspec, pinned to `iosPackageVersion`), so nothing in `Podfile.lock` pins it and there is no `pod update UsercentricsUI` step. `Podfile.lock` records only the new `react-native-usercentrics` version and checksum.
+- The sample uses `use_frameworks! :linkage => :dynamic`: with `:linkage => :static` the `test-ios` job fails to link on the CI's Xcode 16.4 (`ld: 3 duplicate symbols`, `UsercentricsUI_UsercentricsUI_SWIFTPM_MODULE_BUNDLE`); see the README for what was verified.
+- The `Podfile.lock` diff can also include `SPEC CHECKSUMS` churn for `React-*` pods even though their versions don't change. That is fine to commit as-is: CI's iOS job always runs `pod deintegrate && pod cache clean --all && bundle exec pod install` from scratch (see `.github/workflows/ci.yml`), so whatever you commit here gets regenerated by CI anyway — it is not validated byte-for-byte. Sanity-check it's deterministic by running `pod install` a second time and confirming no further diff.
 - The `sample` app's own `package-lock.json`/`node_modules` are independent from the root ones and are normally **not** touched by a version bump (the sample doesn't pin the SDK version itself, it consumes it via a local path dependency).
 
 ### 5. Run tests before pushing (don't skip — this is what keeps CI green)
@@ -68,18 +80,17 @@ npm run compile   # tsc -p . — must be clean
 npm test          # jest src/__tests__/index.test.ts — must be 100% passing
 ```
 - `npm run lint` currently has **57 pre-existing errors / ~4700 warnings on master** — this is known tech debt, unrelated to version bumps. Don't try to fix it as part of a release; just confirm the error count didn't *increase* vs. `master` (`git stash` and re-run to compare if in doubt).
-- Full native test suites (`xcodebuild test` on `sampleTests`, `./gradlew koverXmlReport`) are what CI's `test-ios` / `test-android` jobs run — they're slow (multi-minute Xcode builds) and CI already re-resolves pods from scratch, so don't try to fully reproduce them locally as a gate. It's fine to let CI be the source of truth for those; just make sure the pod resolution step (`pod install`) itself succeeds locally first, since that's the part a bad version bump most commonly breaks.
+- Full native test suites (`xcodebuild test` on `sampleTests`, `./gradlew koverXmlReport`) are what CI's `test-ios` / `test-android` jobs run — they're slow (multi-minute Xcode builds) and CI already re-resolves pods and Swift packages from scratch, so don't try to fully reproduce them locally as a gate. It's fine to let CI be the source of truth for those; just make sure `pod install` and the Swift package resolution (`cd sample/ios && xcodebuild -resolvePackageDependencies -workspace sample.xcworkspace -scheme sample`, which must list `Usercentrics` and `UsercentricsUI` at `X.Y.Z`) succeed locally first, since that's the part a bad version bump most commonly breaks.
+- `xcodebuild test` passes even when the native iOS frameworks are not embedded in the app, because Xcode sets the dyld paths for the tests. After a bump or a change of the Podfile, the podspec or the sample project, also install the built app and start it: `xcrun simctl install booted <DerivedData>/Build/Products/Debug-iphonesimulator/sample.app && xcrun simctl launch booted com.usercentrics.sdk.mediation.test`. A new `sample-*.ips` in `~/Library/Logs/DiagnosticReports` that says `Library not loaded: @rpath/Usercentrics.framework/Usercentrics` means the embed step is broken.
 - `scripts/assert_export.sh` (run in CI's `test-rn` job) checks every file in `src/models/` is re-exported from `src/models/index.tsx` — irrelevant to a pure version bump but worth knowing it exists if a release also lands new model files.
 
 ### 6. Commit
 
-Match the existing convention exactly (see `cb74f4b2`, `3380b40`, `7b13655`, `ae95d6e` for precedent):
+The release commit message is the raw subject and nothing else — no body, no `Co-Authored-By` trailer, no "Generated with" line or any other attribution:
 ```
 Release: X.Y.Z
-
-Co-Authored-By: Claude Sonnet 5 <noreply@anthropic.com>
 ```
-Files in the commit: `CHANGELOG.md`, `package.json`, `package-lock.json`, `android/build.gradle.kts`, `sample/ios/Podfile.lock`. Nothing else — a release commit should never carry unrelated code changes.
+Files in the commit: `CHANGELOG.md`, `package.json`, `package-lock.json`, `android/build.gradle.kts`, `sample/ios/Podfile.lock` (regenerated by `pod install`, never edited by hand). Nothing else — a release commit should never carry unrelated code changes.
 
 ### 7. After merge
 
@@ -89,7 +100,7 @@ Actual `npm publish` happens via `.github/workflows/release.yml`, triggered by a
 
 Runs on every PR into `master`:
 - `test-rn` (ubuntu): `yarn install --frozen-lockfile` → `yarn compile` → `yarn test` → `scripts/assert_export.sh`
-- `test-ios` (macos-15, Xcode 16.4): fresh `pod deintegrate` + `pod cache clean --all` + `pod install --repo-update`, then `xcodebuild test` on the `sampleTests` scheme
+- `test-ios` (macos-15, Xcode 16.4): fresh `pod deintegrate` + `pod cache clean --all` + `pod install`, then `xcodebuild test` on the `sampleTests` scheme (xcodebuild resolves the `usercentrics-spm-sdk` and `usercentrics-spm-ui` Swift packages from Bitbucket over HTTPS)
 - `test-android` (macos-15, Java 17): `./gradlew :react-native-usercentrics:koverXmlReport`
 
 `RCT_NEW_ARCH_ENABLED` in the iOS job's `env:` is actually irrelevant — `sample/ios/Podfile` hardcodes `$RCT_NEW_ARCH_ENABLED = true` and sets `ENV['RCT_NEW_ARCH_ENABLED']` *from* that, not the other way round. Always assume New Architecture (Fabric + TurboModules) is on for both local and CI pod resolution.

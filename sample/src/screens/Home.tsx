@@ -141,6 +141,7 @@ export const HomeScreen = ({ navigation }: { navigation: any }) => {
             <Button onPress={async () => { await Usercentrics.status(); navigation.navigate('CustomUI'); }} title="Custom UI" />
             <Button onPress={async () => { await Usercentrics.status(); navigation.navigate('WebviewIntegration'); }} title="Webview Integration" />
             <Button onPress={() => navigation.navigate('GPPTesting')} title="GPP Testing" />
+            <Button onPress={() => navigation.navigate('ConsentUpdated')} title="Consent Updated Event" />
             <Button onPress={notifySubscriptionLapsed} title="Notify Subscription Lapsed" />
         </View>
     );

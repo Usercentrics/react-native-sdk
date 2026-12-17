@@ -45,7 +45,8 @@ The Usercentrics Apps SDK is a native Consent Management Platform solution for m
 
 ### iOS Development (macOS only)
 * **Xcode 15.0+** with iOS SDK
-* **CocoaPods 1.12+**
+* **CocoaPods 1.12+** (for the React Native pods; the native Usercentrics SDK is not a pod, see [iOS installation](#ios-installation-swift-package-manager))
+* **React Native 0.75+** (the `spm_dependency` podspec helper that installs the native iOS SDK)
 * **iOS Simulators** (recommended)
 
 ### Optional but Recommended
@@ -60,6 +61,48 @@ In order to use and test the SDK, you will need a Usercentrics Account. Get [sta
 ## Integration
 
 Continue to our [documentation](https://usercentrics.com/docs/apps/intro/) for a step by step integration guide.
+
+## iOS installation (Swift Package Manager)
+
+From **2.37.0** the native iOS SDK reaches your app through **Swift Package Manager**, not CocoaPods. CocoaPods trunk has been read-only since 2026-12-02, so the `Usercentrics` and `UsercentricsUI` pods of 2.37.0 and newer are not published there, and the bridge does not support CocoaPods for the native iOS SDK any more. `react-native-usercentrics.podspec` adds the two Swift packages to the bridge pod with the React Native `spm_dependency` helper, pinned to the exact version of the bridge (`iosPackageVersion` in `package.json`):
+
+| Product | Package |
+|---|---|
+| `Usercentrics` | `https://bitbucket.org/usercentricscode/usercentrics-spm-sdk` |
+| `UsercentricsUI` | `https://bitbucket.org/usercentricscode/usercentrics-spm-ui` |
+
+1. **Use React Native 0.75 or newer.** With an older React Native, `pod install` stops with an error that says so: upgrade React Native, or stay on `@usercentrics/react-native-sdk` 2.36.0 or older.
+2. **Use dynamic frameworks and clean your Podfile.** Set `use_frameworks! :linkage => :dynamic` (or build with `USE_FRAMEWORKS=dynamic`) and remove any `pod 'Usercentrics'` or `pod 'UsercentricsUI'` line and any CocoaPods source line added for the native SDK. `pod install` adds the packages, and the first build downloads them from Bitbucket. Static frameworks (`use_frameworks! :linkage => :static`) are not supported, see "Static linking is not supported" below.
+3. **Embed the frameworks in your app.** The frameworks of both packages are dynamic. `spm_dependency` links them to the bridge pod but nothing embeds them in the app, so an app without the step below builds and then crashes at launch with `dyld: Library not loaded: @rpath/Usercentrics.framework/Usercentrics`. Add a **Run Script** build phase to your app target, after `[CP] Embed Pods Frameworks`:
+
+   ```sh
+   set -e
+   FRAMEWORKS_DIR="${TARGET_BUILD_DIR}/${FRAMEWORKS_FOLDER_PATH}"
+   mkdir -p "${FRAMEWORKS_DIR}"
+   for NAME in Usercentrics UsercentricsUI; do
+     SOURCE="${BUILT_PRODUCTS_DIR}/${NAME}.framework"
+     if [ ! -d "${SOURCE}" ]; then
+       echo "error: ${SOURCE} does not exist: the Swift package ${NAME} was not built"
+       exit 1
+     fi
+     rsync --archive --delete --filter "- Headers" --filter "- PrivateHeaders" --filter "- Modules" "${SOURCE}" "${FRAMEWORKS_DIR}/"
+     if [ "${CODE_SIGNING_ALLOWED}" != "NO" ] && [ -n "${EXPANDED_CODE_SIGN_IDENTITY}" ]; then
+       /usr/bin/codesign --force --sign "${EXPANDED_CODE_SIGN_IDENTITY}" ${OTHER_CODE_SIGN_FLAGS:-} --preserve-metadata=identifier,entitlements "${FRAMEWORKS_DIR}/${NAME}.framework"
+     fi
+   done
+   ```
+
+   This is the phase `Embed Usercentrics Swift package frameworks` of the `sample/` app. Do not add the two packages to your app target in Xcode as well: with statically linked pods the app then fails to link with `duplicate symbol ... UsercentricsUI_UsercentricsUI_SWIFTPM_MODULE_BUNDLE`.
+
+**Static linking is not supported.** With `use_frameworks! :linkage => :static` `pod install` prints this message of React Native:
+
+```
+[SPM] WARNING!!! Pod react-native-usercentrics is using swift package(s) Usercentrics, UsercentricsUI with static linking, this might cause linker errors. Consider using USE_FRAMEWORKS=dynamic, see https://github.com/facebook/react-native/pull/44627#issuecomment-2123119711 for more information
+```
+
+The warning is right. On Xcode 16.4 (the CI of this repository, GitHub Actions) the sample fails to link with `ld: 3 duplicate symbols` (`UsercentricsUI_UsercentricsUI_SWIFTPM_MODULE_BUNDLE` and the Objective-C class and metaclass `UsercentricsUI_UsercentricsUI_SWIFTPM_MODULE_BUNDLER_FINDER`): the object of the `UsercentricsUI` package target is linked twice into the static archive of the bridge pod. Declaring only the `UsercentricsUI` product does not avoid it. The same sample links on Xcode 26.2, so the failure depends on the Xcode version. Use dynamic frameworks.
+
+**What was verified, and what was not.** Verified on the `sample/` app with `use_frameworks! :linkage => :dynamic`, React Native 0.81.4 and the New Architecture on, Debug configuration: on GitHub Actions (Xcode 16.4, iOS Simulator) `test-rn`, `test-android` and `test-ios` pass (`sampleTests`: 122 tests, 0 failures); on Xcode 26.2 (CocoaPods 1.16.2, iOS 26.3 simulator) the app builds with and without the embed phase, crashes at launch without it, and starts with it. Not verified: the default linkage without `use_frameworks!` (the sample cannot test it: its `FirebaseAnalytics` pod needs frameworks and `pod install` stops with "Swift pods cannot yet be integrated as static libraries"), the legacy architecture, React Native 0.75 to 0.80, Release and device builds (the code signing part of the script), and Expo (the Run Script phase is a change of the Xcode project, which `expo prebuild` regenerates).
 
 ## Sample app
 

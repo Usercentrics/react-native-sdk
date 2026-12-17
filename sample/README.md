@@ -119,6 +119,8 @@ npx pod-install
 
 > Re-run `npx pod-install` any time you change `ios/Podfile` or pull changes that modify native dependencies.
 
+> **Native iOS SDK:** it is not a pod. The bridge podspec adds the Swift packages `usercentrics-spm-sdk` and `usercentrics-spm-ui` (exact version of the bridge) with React Native's `spm_dependency` helper, so the sample uses `use_frameworks! :linkage => :dynamic` (static frameworks do not link on Xcode 16, see "iOS installation" in the repository README) and the first build downloads the packages from Bitbucket. The frameworks of the packages are dynamic and nothing but the app target embeds them: the Run Script phase `Embed Usercentrics Swift package frameworks` of the `sample` target does it (see "iOS installation" in the repository README). Without it the app crashes at launch with `Library not loaded: @rpath/Usercentrics.framework/Usercentrics`.
+
 Then run the app:
 
 ```sh
@@ -168,6 +170,7 @@ Buttons available:
 | Custom UI | Navigates to the Custom UI screen |
 | Webview Integration | Navigates to the Webview Integration screen |
 | GPP Testing | Navigates to the GPP Testing screen |
+| Consent Updated Event | Navigates to the Consent Updated screen |
 
 ### Custom UI Screen
 
@@ -201,6 +204,17 @@ Exercises the Global Privacy Platform (GPP) API:
 | Listen to section changes | `Usercentrics.onGppSectionChange(callback)` |
 
 Section-change events are displayed in real time on screen.
+
+### Consent Updated Screen
+
+Shows the `Usercentrics.onConsentUpdated(callback)` event. The callback receives the list of consents, in the same shape as `getConsents()`, after every change of the consent of the user:
+
+| Action | What happens |
+|--------|--------------|
+| Show First Layer | The answer of the user in the banner fires the event |
+| Save Decisions (flip the first service) | `Usercentrics.saveDecisions(...)` on the first service that is not essential fires the event |
+
+The screen shows how many events arrived and the last one: the number of consents and the `templateId: status` of each.
 
 ---
 

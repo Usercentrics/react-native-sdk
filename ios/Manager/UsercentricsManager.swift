@@ -39,6 +39,7 @@ public protocol UsercentricsManager {
     func getDpsMetadata(templateId: String) -> [String: Any]?
     func getAdditionalConsentModeData() -> AdditionalConsentModeData
     func onGppSectionChange(callback: @escaping (GppSectionChangePayload) -> Void) -> UsercentricsDisposableEvent<GppSectionChangePayload>
+    func onConsentUpdated(callback: @escaping (UpdatedConsentPayload) -> Void) -> UsercentricsDisposableEvent<UpdatedConsentPayload>
 
     func changeLanguage(language: String, onSuccess: @escaping (() -> Void), onFailure: @escaping ((Error) -> Void))
 
@@ -157,6 +158,10 @@ final class UsercentricsManagerImplementation: UsercentricsManager {
 
     func onGppSectionChange(callback: @escaping (GppSectionChangePayload) -> Void) -> UsercentricsDisposableEvent<GppSectionChangePayload> {
         return UsercentricsEvent.shared.onGppSectionChange(callback: callback)
+    }
+
+    func onConsentUpdated(callback: @escaping (UpdatedConsentPayload) -> Void) -> UsercentricsDisposableEvent<UpdatedConsentPayload> {
+        return UsercentricsEvent.shared.onConsentUpdated(callback: callback)
     }
 
     func getTCFData(callback: @escaping (TCFData) -> Void) {

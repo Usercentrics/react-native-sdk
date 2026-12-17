@@ -116,6 +116,16 @@ final class FakeUsercentricsManager: UsercentricsManager {
     })
   }
 
+  var consentUpdatedCallback: ((UpdatedConsentPayload) -> Void)?
+  var onConsentUpdatedCalls = 0
+  func onConsentUpdated(callback: @escaping (UpdatedConsentPayload) -> Void) -> UsercentricsDisposableEvent<UpdatedConsentPayload> {
+    consentUpdatedCallback = callback
+    onConsentUpdatedCalls += 1
+    return UsercentricsDisposableEvent(callback: { payload in
+      if let payload = payload { callback(payload) }
+    })
+  }
+
   var getTCFDataResponse: TCFData?
   func getTCFData(callback: @escaping (TCFData) -> Void) {
     callback(getTCFDataResponse!)
