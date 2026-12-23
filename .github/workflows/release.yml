@@ -1,4 +1,9 @@
 name: release
+
+# Default to read-only for any job; jobs that need more declare it themselves.
+permissions:
+  contents: read
+
 on:
   release:
     types: [created]
