@@ -3,6 +3,10 @@ name: CI/CD
 env:
   NODE_JS_VERSION: 20.19.5
 
+# Default to read-only for any job; jobs that need more declare it themselves.
+permissions:
+  contents: read
+
 on:
   pull_request:
     branches:
